@@ -41,10 +41,21 @@ function openRoom(name) {
   loadRooms(); poll();
 }
 
+// Minimal, safe formatting: **bold** and `code`. Built from text nodes only, never innerHTML.
+function richText(text) {
+  const div = el("div");
+  for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/)) {
+    if (/^\*\*[^*\n]+\*\*$/.test(part)) div.append(el("b", "", part.slice(2, -2)));
+    else if (/^`[^`\n]+`$/.test(part)) div.append(el("code", "", part.slice(1, -1)));
+    else if (part) div.append(document.createTextNode(part));
+  }
+  return div;
+}
+
 function render(m) {
   const box = el("div", "msg " + m.who);
   box.append(el("div", "who", (NAMES[m.who] || m.who) + (m.kind === "summary" ? " · итог" : "")));
-  box.append(el("div", "", m.text));
+  box.append(richText(m.text));
   $("log").append(box);
 }
 
