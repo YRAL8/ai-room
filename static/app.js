@@ -61,8 +61,8 @@ function render(m) {
 
 function setControls() {
   const off = !room || !!busy;
-  document.querySelectorAll("#form button[data-target], #simple, #text").forEach((b) => (b.disabled = off));
-  $("stop").disabled = !busy;
+  document.querySelectorAll("#chips .chip, #text, #send").forEach((b) => (b.disabled = off));
+  $("send").hidden = !!busy; $("stop").hidden = !busy;
   const who = busy ? busy.split("+").map((b) => NAMES[b] || b).join(" и ") : "";
   $("typing").textContent = busy ? `${who} ${busy.includes("+") ? "думают" : "думает"}… (может занять несколько минут)` : "";
 }
@@ -122,7 +122,7 @@ async function send(text, to) {
   if (!text.trim()) return;
   try {
     await api(`/api/room/${encodeURIComponent(room)}/send`, { text, target: to });
-    $("text").value = "";
+    $("text").value = ""; grow(); setTarget("all");
     if (to !== "cabinet") { busy = ["gpt", "gemini"].includes(to) ? to : "claude"; setControls(); }
     setTimeout(poll, 300);
   } catch (e) { alertBox(e.message); }
@@ -130,9 +130,18 @@ async function send(text, to) {
 
 function alertBox(msg) { $("typing").textContent = "Ошибка: " + msg; }
 
-document.querySelectorAll("#form button[data-target]").forEach((b) => (b.onclick = () => (target = b.dataset.target)));
-$("form").onsubmit = (e) => { e.preventDefault(); send($("text").value, target); target = "all"; };
-$("text").onkeydown = (e) => { if (e.key === "Enter" && e.ctrlKey) { target = "all"; $("form").requestSubmit(); } };
+const PLACEHOLDER = { all: "Сообщение всем…", claude: "Только Claude…", gpt: "Только GPT…",
+  gemini: "Только Gemini…", cabinet: "Задание Claude в кабинет…" };
+function setTarget(t) {
+  target = t;
+  document.querySelectorAll("#chips .chip[data-target]").forEach((c) => c.classList.toggle("on", c.dataset.target === t));
+  $("text").placeholder = PLACEHOLDER[t];
+}
+function grow() { const x = $("text"); x.style.height = "auto"; x.style.height = Math.min(x.scrollHeight + 2, 150) + "px"; }
+document.querySelectorAll("#chips .chip[data-target]").forEach((c) => (c.onclick = () => { setTarget(c.dataset.target); $("text").focus(); }));
+$("text").oninput = grow;
+$("form").onsubmit = (e) => { e.preventDefault(); send($("text").value, target); };
+$("text").onkeydown = (e) => { if (e.key === "Enter" && e.ctrlKey) { $("form").requestSubmit(); } };
 $("simple").onclick = () => send("Объясните, пожалуйста, последнее сообщение проще: без терминов, как для человека, далёкого от программирования.", "all");
 $("stop").onclick = () => api(`/api/room/${encodeURIComponent(room)}/stop`, {}).then(poll);
 $("roomPick").onchange = (e) => openRoom(e.target.value);
@@ -198,10 +207,10 @@ else {
       for (let i = 0; i < e.results.length; i++) {
         (e.results[i].isFinal ? (finalText += e.results[i][0].transcript) : (interim += e.results[i][0].transcript));
       }
-      $("text").value = base + finalText + interim;
+      $("text").value = base + finalText + interim; grow();
     };
     rec.onerror = (e) => { $("typing").textContent = "Голос: " + (e.error === "not-allowed" ? "нет доступа к микрофону" : e.error); };
-    rec.onend = () => { rec = null; mic.classList.remove("on"); mic.textContent = "🎤 Голос"; };
-    rec.start(); mic.classList.add("on"); mic.textContent = "⏹ Стоп запись";
+    rec.onend = () => { rec = null; mic.classList.remove("on"); mic.textContent = "🎤"; };
+    rec.start(); mic.classList.add("on"); mic.textContent = "⏹";
   };
 })();
