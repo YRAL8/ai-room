@@ -300,6 +300,7 @@ def gemini_cmd(prefix, session, prompt):
     # Writes are impossible anyway: the bwrap box mounts everything read-only.
     # headless mode auto-denies shell commands; allow read-only ones (the box is read-only anyway)
     allow = [f"command({c} *)" for c in ("git", "ls", "cat", "head", "tail", "grep", "find", "wc")]
+    allow += ["read_file(*)", "list_dir(*)", "grep_search(*)", "find_by_name(*)", "view_file(*)"]
     cmd = prefix + [str(GEMINI_BIN), "--output-format", "json", "--model", GEMINI_MODEL,
                     "--print-timeout", f"{HALL_TIMEOUT - 60}s",
                     "--settings", json.dumps({"permissions": {"allow": allow}})]
