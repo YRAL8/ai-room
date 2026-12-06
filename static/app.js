@@ -36,7 +36,7 @@ async function loadRooms() {
 }
 
 function openRoom(name) {
-  room = name; lastId = 0; $("log").replaceChildren();
+  room = name; lastId = 0; $("log").replaceChildren(); document.body.classList.remove("aside-open");
   try { localStorage.setItem("room", name); } catch (e) {}
   loadRooms(); poll();
 }
@@ -67,7 +67,8 @@ async function poll() {
     busy = d.busy;
     renderTasks(d.tasks || []);
     const hv = d.heavy ? ` · ⚙ тяжёлая задача: ${d.heavy.who === "terminal" ? "Claude в терминале" : d.heavy.who} (${Math.round(d.heavy.seconds / 60)} мин)` : "";
-    $("head").textContent = `${room} — проект: ${d.project.split("/").pop()}${hv}`;
+    $("head").textContent = `${room} — проект: ${d.project.split("/projects/").pop()}${hv}`;
+    $("pull").hidden = !d.github;
   } catch (e) {
     $("typing").textContent = "Нет связи с программой комнаты: " + e.message;
   }
@@ -76,12 +77,12 @@ async function poll() {
 
 const STATUS = {
   queued: "⏳ ждёт кабинета", working: "🛠 Claude работает в кабинете…", reviewing: "🔍 GPT проверяет…",
-  ready: "✅ готово — решите", accepted: "📦 принято в проект (пока только на компьютере)",
-  pushed: "☁️ отправлено на GitHub", rejected: "✖ отклонено", failed: "⚠ не завершено",
+  ready: "✅ готово — решите", accepted: "✔ принято в проект", publish: "📦 готово к публикации — скажите Claude в терминале «опубликуй задание»",
+  pushed: "☁️ на GitHub", rejected: "✖ отклонено", failed: "⚠ не завершено",
 };
 let tasksKey = "";
 function renderTasks(tasks) {
-  const show = tasks.filter((t) => !["pushed", "rejected"].includes(t.status) || t === tasks[tasks.length - 1]);
+  const show = tasks.filter((t) => !["pushed", "rejected", "accepted"].includes(t.status) || t === tasks[tasks.length - 1]);
   const key = JSON.stringify(show);
   if (key === tasksKey) return;
   tasksKey = key;
@@ -102,7 +103,6 @@ function renderTasks(tasks) {
     };
     if (t.status === "ready") { act("Принять", "accept", "ok"); act("Отклонить", "reject"); }
     if (t.status === "failed") act("Убрать", "reject");
-    if (t.status === "accepted") act("☁️ Отправить на GitHub", "push", "ok", "Отправить изменения в репозиторий на GitHub?");
     box.append(row);
   }
 }
@@ -128,8 +128,39 @@ $("roomPick").onchange = (e) => openRoom(e.target.value);
 $("create").onclick = async () => {
   const name = $("newName").value.trim();
   if (!name) return;
-  try { await api("/api/rooms", { name, project: $("newProject").value }); $("newName").value = ""; openRoom(name); }
+  const fromGithub = document.querySelector('input[name="src"]:checked').value === "github";
+  const body = fromGithub ? { name, github: $("newRepo").value } : { name, project: $("newProject").value };
+  if (fromGithub && !body.github) return;
+  $("create").disabled = true; $("create").textContent = fromGithub ? "Скачиваю…" : "Создаю…";
+  try { await api("/api/rooms", body); $("newName").value = ""; document.body.classList.remove("aside-open"); openRoom(name); }
   catch (e) { alertBox(e.message); }
+  finally { $("create").disabled = false; $("create").textContent = "Создать"; }
+};
+
+let reposLoaded = false;
+document.querySelectorAll('input[name="src"]').forEach((r) => (r.onchange = async () => {
+  const gh = r.value === "github" && r.checked;
+  $("newRepo").hidden = !gh; $("newProject").hidden = gh;
+  if (gh && !reposLoaded) {
+    try {
+      const d = await api("/api/github/repos");
+      const sel = $("newRepo"); sel.replaceChildren();
+      for (const x of d.repos) {
+        const o = el("option", "", (x.isPrivate ? "🔒 " : "") + x.nameWithOwner); o.value = x.nameWithOwner; sel.append(o);
+      }
+      reposLoaded = true;
+      if (!$("newName").value && sel.value) $("newName").value = sel.value.split("/")[1];
+    } catch (e) { alertBox(e.message); }
+  }
+}));
+$("newRepo").onchange = () => { $("newName").value = $("newRepo").value.split("/")[1]; };
+$("menu").onclick = () => document.body.classList.toggle("aside-open");
+$("pull").onclick = async () => {
+  if (!room) return;
+  $("pull").disabled = true;
+  try { await api(`/api/room/${encodeURIComponent(room)}/pull`, {}); poll(); }
+  catch (e) { alertBox(e.message); }
+  finally { $("pull").disabled = false; }
 };
 
 if (!token) $("head").textContent = "Откройте комнату через ярлык «Комната ИИ» (нужен ключ в адресе).";
