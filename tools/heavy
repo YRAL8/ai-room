@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Shared queue for heavy commands (builds, tests) on this laptop: one at a time.
+# Usage: heavy <command...>      Status: heavy --status
+# Used by Claude in the terminal and by the AI Room cabinets.
+Q="$HOME/.cache/heavy-queue"; mkdir -p "$Q"
+if [ "$1" = "--status" ]; then
+  if [ -s "$Q/holder" ]; then IFS='|' read -r who t desc < "$Q/holder"; echo "busy: $who for $(( $(date +%s) - t ))s: $desc"; else echo "free"; fi
+  exit 0
+fi
+[ $# -eq 0 ] && { echo "usage: heavy <command...>" >&2; exit 2; }
+WHO="${HEAVY_WHO:-terminal}"
+exec 9>"$Q/lock"
+if ! flock -n 9; then
+  echo "[heavy] queue busy: $(cut -d'|' -f1,3 "$Q/holder" 2>/dev/null) — waiting..." >&2
+  flock 9
+fi
+printf '%s|%s|%s\n' "$WHO" "$(date +%s)" "$(echo "$*" | cut -c1-120)" > "$Q/holder"
+trap ': > "$Q/holder"' EXIT
+if [ -n "$AI_ROOM_CABINET" ]; then
+  nice -n 5 "$@"            # the cabinet already runs in a limited, low-priority scope
+else
+  systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=1G -p CPUWeight=50 --nice=5 -- "$@"
+fi

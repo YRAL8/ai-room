@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Комната ИИ</title>
+<style>
+:root { --bg:#f4f5f8; --card:#fff; --text:#1d2330; --muted:#6b7385; --line:#dfe3ea;
+  --user:#e8f0ff; --claude:#fdf1e7; --gpt:#e9f7ef; --gemini:#f1ecfb; --sys:#f1f1f3; --accent:#2f5bd3; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2029; --text:#e6e8ee; --muted:#9aa2b3;
+  --line:#2c3240; --user:#1e2b45; --claude:#3a2a1d; --gpt:#1c3326; --gemini:#2b2440; --sys:#23262e; --accent:#7ea2ff; } }
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text);
+  display:flex; height:100vh; }
+aside { width:250px; border-right:1px solid var(--line); padding:16px; overflow:auto; background:var(--card); }
+aside h1 { font-size:18px; margin:0 0 12px; }
+aside button.room { display:block; width:100%; text-align:left; margin:4px 0; padding:8px 10px;
+  border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--text); cursor:pointer; }
+aside button.room.active { border-color:var(--accent); font-weight:600; }
+aside details { margin-top:16px; }
+aside input, aside select { width:100%; margin:4px 0; padding:6px; border:1px solid var(--line);
+  border-radius:6px; background:var(--bg); color:var(--text); }
+main { flex:1; display:flex; flex-direction:column; min-width:0; }
+header { padding:10px 16px; border-bottom:1px solid var(--line); color:var(--muted); font-size:14px; }
+#log { flex:1; overflow:auto; padding:16px; }
+.msg { max-width:900px; margin:0 auto 12px; padding:10px 14px; border-radius:10px; white-space:pre-wrap;
+  overflow-wrap:anywhere; }
+.msg .who { font-weight:700; font-size:13px; margin-bottom:4px; }
+/* saturated colours per speaker, same in light and dark themes; white text (contrast >= 4.5:1) */
+.user { background:#2563eb; color:#fff; } .claude { background:#c2410c; color:#fff; }
+.gpt { background:#047857; color:#fff; } .gemini { background:#6d28d9; color:#fff; }
+.user .who, .claude .who, .gpt .who, .gemini .who { color:rgba(255,255,255,.85); }
+.msg a { color:inherit; }
+.system { background:var(--sys); color:var(--muted); font-size:14px; }
+#typing { max-width:900px; margin:0 auto; color:var(--muted); font-style:italic; min-height:24px; padding:0 16px; }
+form { border-top:1px solid var(--line); padding:12px 16px; background:var(--card); }
+textarea { width:100%; min-height:70px; padding:10px; font:inherit; border:1px solid var(--line);
+  border-radius:8px; background:var(--bg); color:var(--text); resize:vertical; }
+.row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; align-items:center; }
+.row button { padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--bg);
+  color:var(--text); cursor:pointer; font:inherit; }
+.row button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+.row button:disabled { opacity:.5; cursor:default; }
+#stop { margin-left:auto; color:#c0392b; }
+#tasks { max-width:900px; margin:0 auto; width:100%; padding:0 16px; }
+.task { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 12px; margin:6px 0;
+  border:1px solid var(--line); border-radius:10px; background:var(--card); font-size:14px; }
+.task .st { color:var(--muted); }
+.task button { padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg);
+  color:var(--text); cursor:pointer; font:inherit; }
+.task button.ok { background:#2e8b57; color:#fff; border-color:#2e8b57; }
+#mic.on { background:#c0392b; color:#fff; border-color:#c0392b; }
+.hint { color:var(--muted); font-size:13px; }
+#roomPick { display:none; margin-right:8px; padding:4px; border-radius:6px; border:1px solid var(--line);
+  background:var(--bg); color:var(--text); font:inherit; max-width:60vw; }
+@media (max-width:700px) {
+  aside { display:none; } #roomPick { display:inline-block; }
+  #head { display:block; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #log { padding:10px; } form { padding:8px 10px; } textarea { min-height:56px; }
+  .row button { padding:8px 10px; } .hint { display:none; }
+}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Комната ИИ</h1>
+  <div id="rooms"></div>
+  <details>
+    <summary>Новая комната</summary>
+    <input id="newName" placeholder="Название, например «Мой проект»">
+    <select id="newProject"></select>
+    <div class="row"><button id="create" type="button">Создать</button></div>
+  </details>
+</aside>
+<main>
+  <header><select id="roomPick" aria-label="Комната"></select><span id="head">Выберите или создайте комнату слева.</span></header>
+  <div id="log"></div>
+  <div id="typing"></div>
+  <div id="tasks"></div>
+  <form id="form">
+    <textarea id="text" placeholder="Ваше сообщение… (Ctrl+Enter — отправить всем)" disabled></textarea>
+    <div class="row">
+      <button class="primary" data-target="all" type="submit" disabled>Всем</button>
+      <button data-target="claude" type="submit" disabled>Только Claude</button>
+      <button data-target="gpt" type="submit" disabled>Только GPT</button>
+      <button data-target="gemini" type="submit" disabled>Только Gemini</button>
+      <button data-target="cabinet" type="submit" disabled title="Claude выполнит задание в своей копии проекта">🛠 В кабинет</button>
+      <button id="mic" type="button" hidden title="Диктовать голосом">🎤 Голос</button>
+      <button id="simple" type="button" disabled>Объясни проще</button>
+      <button id="stop" type="button" disabled>Стоп</button>
+    </div>
+    <div class="hint">Зал: вы → Claude (план) → GPT (аудит) и Gemini (факты) одновременно → Claude (итог) → вы. «🛠 В кабинет» — работу делает Claude в своей копии, GPT и Gemini проверяют, решаете вы.</div>
+  </form>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

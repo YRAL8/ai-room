@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AI Room
+Comment=You, Claude, GPT and Gemini in one chat
+Exec=sh -c "$HOME/projects/ai-room/start.sh"
+Icon=user-available
+Terminal=false
+Categories=Utility;

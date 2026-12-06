@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Room (local multi-assistant chat)
+
+[Service]
+WorkingDirectory=%h/projects/ai-room
+ExecStart=/usr/bin/python3 %h/projects/ai-room/room.py
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
